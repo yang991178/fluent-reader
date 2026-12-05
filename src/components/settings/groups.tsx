@@ -1,12 +1,14 @@
 import * as React from "react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import intl from "react-intl-universal"
+import { Async, Label } from "@fluentui/react"
 import {
     Button,
     makeStyles,
     MessageBar,
     MessageBarActions,
     MessageBarBody,
+    SearchBox,
     Text,
 } from "@fluentui/react-components"
 import { SyncService } from "../../schema-types"
@@ -45,6 +47,40 @@ const GroupsTab: React.FC = () => {
     const [selectedGid, setSelectedGid] = useState<number>(null)
     const [managing, setManaging] = useState(false)
     const selectedGroup = groups.find(group => group.gid === selectedGid)
+
+    // Find-group live filter — purely local, the same pattern as the Sources tab
+    const [filterInput, setFilterInput] = useState("")
+    const [appliedFilter, setAppliedFilter] = useState("")
+    const filterScheduler = useMemo(() => new Async(), [])
+    const applyFilter = filterScheduler.debounce((value: string) => {
+        setAppliedFilter(value)
+    }, 200)
+    useEffect(() => () => filterScheduler.dispose(), [filterScheduler])
+
+    const filteredGroups = useMemo(() => {
+        const query = appliedFilter.trim().toLowerCase()
+        if (!query) return groups
+        return groups.filter(group => {
+            // The group's own display name — multi-groups use group.name;
+            // single-groups resolve to their member source's name.
+            const displayName = group.isMultiple
+                ? group.name || ""
+                : sources[group.sids[0]]?.name || ""
+            return displayName.toLowerCase().includes(query)
+        })
+    }, [groups, sources, appliedFilter])
+
+    const onFilterChange = (_: any, data: { value: string }) => {
+        const value = data.value ?? ""
+        setFilterInput(value)
+        if (value === "") setAppliedFilter("")
+        else applyFilter(value)
+    }
+    const clearFilter = () => {
+        applyFilter?.cancel?.()
+        setFilterInput("")
+        setAppliedFilter("")
+    }
 
     useEffect(() => {
         if (selectedGid !== null && !selectedGroup) {
@@ -104,8 +140,27 @@ const GroupsTab: React.FC = () => {
                             setSelectedGid(null)
                         }}
                     />
+
+                    <Label htmlFor="groupFilter">
+                        {intl.get("groups.find")}
+                    </Label>
+                    <SearchBox
+                        id="groupFilter"
+                        placeholder={intl.get("groups.findPlaceholder")}
+                        value={filterInput}
+                        onChange={onFilterChange}
+                        dismiss={
+                            filterInput
+                                ? {
+                                      "aria-label": intl.get("groups.clear"),
+                                      "title": intl.get("groups.clear"),
+                                      "onClick": clearFilter,
+                                  }
+                                : null
+                        }
+                    />
                     <GroupList
-                        groups={groups}
+                        groups={filteredGroups}
                         sources={sources}
                         selectedGid={selectedGid}
                         disabled={disabled}
@@ -113,6 +168,11 @@ const GroupsTab: React.FC = () => {
                         onEdit={editGroup}
                         onReorder={next => dispatch(reorderSourceGroups(next))}
                     />
+                    {appliedFilter.trim() && filteredGroups.length === 0 && (
+                        <Text className={shared.hint}>
+                            {intl.get("groups.noResults")}
+                        </Text>
+                    )}
                     {selectedGroup ? (
                         selectedGroup.isMultiple ? (
                             <GroupNameForm

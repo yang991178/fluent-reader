@@ -150,7 +150,11 @@
         "deleteWarning": "The source and all saved articles will be removed.",
         "selected": "Selected source",
         "selectedMulti": "Selected multiple sources",
-        "hidden": "Hide in \"all articles\""
+        "hidden": "Hide in \"all articles\"",
+        "find": "Find source",
+        "findPlaceholder": "Search by name or URL…",
+        "clear": "Clear",
+        "noResults": "No sources match your search."
     },
     "groups": {
         "exist": "This group already exists.",
@@ -171,7 +175,11 @@
         "deleteGroup": "Delete group",
         "chooseGroup": "Select a group",
         "addToGroup": "Add to ...",
-        "groupHint": "Double click on group to edit sources. Drag and drop to reorder."
+        "groupHint": "Double click on group to edit sources. Drag and drop to reorder.",
+        "find": "Find group",
+        "findPlaceholder": "Search by name or URL…",
+        "clear": "Clear",
+        "noResults": "No groups match your search."
     },
     "rules": {
         "intro": "Automatically mark articles or send notifications with regular expressions.",
