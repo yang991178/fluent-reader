@@ -1,6 +1,7 @@
 import * as React from "react"
 import intl from "react-intl-universal"
 import {
+    Async,
     Label,
     DefaultButton,
     TextField,
@@ -16,6 +17,7 @@ import {
     MessageBarType,
     Toggle,
 } from "@fluentui/react"
+import { SearchBox } from "@fluentui/react-components"
 import { RadioGroup, Radio } from "@fluentui/react-components"
 import {
     SourceState,
@@ -50,6 +52,8 @@ type SourcesTabState = {
 } & {
     selectedSource: RSSSource
     selectedSources: RSSSource[]
+    filterInput: string // raw text in the search box (controls the input)
+    appliedFilter: string // debounced value actually used to filter the list
 }
 
 const enum EditDropdownKeys {
@@ -60,6 +64,8 @@ const enum EditDropdownKeys {
 
 class SourcesTab extends React.Component<SourcesTabProps, SourcesTabState> {
     selection: Selection
+    filterScheduler: Async
+    debouncedApplyFilter: any
 
     constructor(props) {
         super(props)
@@ -68,7 +74,16 @@ class SourcesTab extends React.Component<SourcesTabProps, SourcesTabState> {
             newSourceName: "",
             selectedSource: null,
             selectedSources: null,
+            filterInput: "",
+            appliedFilter: "",
         }
+        this.filterScheduler = new Async()
+        this.debouncedApplyFilter = this.filterScheduler.debounce(
+            (value: string) => {
+                this.setState({ appliedFilter: value })
+            },
+            200
+        )
         this.selection = new Selection({
             getKey: s => (s as RSSSource).sid,
             onSelectionChanged: () => {
@@ -85,6 +100,10 @@ class SourcesTab extends React.Component<SourcesTabProps, SourcesTabState> {
                 })
             },
         })
+    }
+
+    componentWillUnmount = () => {
+        this.filterScheduler.dispose()
     }
 
     componentDidMount = () => {
@@ -182,6 +201,32 @@ class SourcesTab extends React.Component<SourcesTabProps, SourcesTabState> {
         this.setState({ [name]: event.target.value })
     }
 
+    onFilterChange = (_: any, data: { value: string }) => {
+        const value = data.value ?? ""
+        this.setState({ filterInput: value })
+        if (value === "") {
+            this.setState({ appliedFilter: "" })
+        } else {
+            this.debouncedApplyFilter(value)
+        }
+    }
+
+    clearFilter = () => {
+        this.debouncedApplyFilter?.cancel?.()
+        this.setState({ filterInput: "", appliedFilter: "" })
+    }
+
+    filteredSources = (): RSSSource[] => {
+        const query = this.state.appliedFilter.trim().toLowerCase()
+        const all = Object.values(this.props.sources)
+        if (!query) return all
+        return all.filter(source => {
+            const name = (source.name || "").toLowerCase()
+            const url = (source.url || "").toLowerCase()
+            return name.includes(query) || url.includes(query)
+        })
+    }
+
     addSource = (event: React.FormEvent) => {
         event.preventDefault()
         let trimmed = this.state.newUrl.trim()
@@ -263,15 +308,39 @@ class SourcesTab extends React.Component<SourcesTabProps, SourcesTabState> {
                 </Stack>
             </form>
 
+            <Label htmlFor="sourceFilter">{intl.get("sources.find")}</Label>
+            <SearchBox
+                id="sourceFilter"
+                placeholder={intl.get("sources.findPlaceholder")}
+                value={this.state.filterInput}
+                onChange={this.onFilterChange}
+                dismiss={
+                    this.state.filterInput
+                        ? {
+                              "aria-label": intl.get("sources.clear"),
+                              "title": intl.get("sources.clear"),
+                              "onClick": this.clearFilter,
+                          }
+                        : null
+                }
+            />
+
             <DetailsList
                 compact={Object.keys(this.props.sources).length >= 10}
-                items={Object.values(this.props.sources)}
+                items={this.filteredSources()}
                 columns={this.columns()}
                 getKey={s => s.sid}
                 setKey="selected"
                 selection={this.selection}
                 selectionMode={SelectionMode.multiple}
             />
+
+            {this.state.appliedFilter.trim() &&
+                this.filteredSources().length === 0 && (
+                    <span className="settings-hint">
+                        {intl.get("sources.noResults")}
+                    </span>
+                )}
 
             {this.state.selectedSource && (
                 <>
