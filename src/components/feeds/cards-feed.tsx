@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback } from "react"
 import intl from "react-intl-universal"
 import { FeedProps } from "./feed"
 import DefaultCard from "../cards/default-card"
@@ -8,42 +8,73 @@ import { FocusZone, List, AnimationClassNames } from "@fluentui/react"
 import { useFeedTabStop } from "../utils/hooks/useFeedTabStop"
 import { FeedEnd } from "./feed-end"
 
+const CARD_WIDTH = 280
+const CARD_ROW_HEIGHT = 304
+
+function measureContainer(container: HTMLElement) {
+    const styles = getComputedStyle(container)
+    const paddingX =
+        (parseFloat(styles.paddingLeft) || 0) +
+        (parseFloat(styles.paddingRight) || 0)
+    const paddingY =
+        (parseFloat(styles.paddingTop) || 0) +
+        (parseFloat(styles.paddingBottom) || 0)
+    return {
+        width: Math.max(0, container.clientWidth - paddingX),
+        height: Math.max(0, container.clientHeight - paddingY),
+    }
+}
+
 const CardsFeed: React.FC<FeedProps> = props => {
     const { elementRef, onPagesUpdated } = useFeedTabStop()
-    const [width, setWidth] = useState(window.innerWidth)
-    const [height, setHeight] = useState(window.innerHeight)
-    const observerRef = useRef<ResizeObserver>(null)
+    const [size, setSize] = useState({
+        width: window.innerWidth,
+        height: window.innerHeight,
+    })
 
     useEffect(() => {
-        setWidth(document.querySelector(".main").clientWidth - 40)
-        observerRef.current = new ResizeObserver(
-            (entries: ResizeObserverEntry[]) => {
-                if (entries) {
-                    setWidth(entries[0].contentRect.width - 40)
-                    setHeight(window.innerHeight)
-                }
-            }
-        )
-        observerRef.current.observe(document.querySelector(".main"))
-        return () => {
-            observerRef.current.disconnect()
+        if (!props.feed.loaded) return
+        const container = elementRef.current
+        if (!container) return
+
+        const updateSize = (width: number, height: number) => {
+            setSize(prev =>
+                prev.width === width && prev.height === height
+                    ? prev
+                    : { width, height }
+            )
         }
-    }, [])
+
+        const initial = measureContainer(container)
+        updateSize(initial.width, initial.height)
+
+        const observer = new ResizeObserver(entries => {
+            const entry = entries[0]
+            if (!entry) return
+            const { width, height } = entry.contentRect
+            updateSize(width, height)
+        })
+        observer.observe(container)
+
+        return () => {
+            observer.disconnect()
+        }
+    }, [props.feed.loaded, elementRef])
+
+    const elemPerRow = Math.max(1, Math.floor(size.width / CARD_WIDTH))
+    const rows = Math.max(1, Math.ceil(size.height / CARD_ROW_HEIGHT))
 
     const getItemCountForPage = useCallback(() => {
-        let elemPerRow = Math.floor(width / 280)
-        let rows = Math.ceil(height / 304)
         return elemPerRow * rows
-    }, [width, height])
+    }, [elemPerRow, rows])
 
     const getPageHeight = useCallback(() => {
-        return height + (304 - (height % 304))
-    }, [height])
+        return rows * CARD_ROW_HEIGHT
+    }, [rows])
 
     const flexFixItems = () => {
-        let elemPerRow = Math.floor(width / 280)
-        let elemLastRow = props.items.length % elemPerRow
-        let items = [...props.items]
+        const elemLastRow = props.items.length % elemPerRow
+        const items = [...props.items]
         for (let i = 0; i < elemPerRow - elemLastRow; i += 1) items.push(null)
         return items
     }
@@ -74,6 +105,7 @@ const CardsFeed: React.FC<FeedProps> = props => {
                 className="cards-feed-container"
                 data-is-scrollable>
                 <List
+                    key={`${elemPerRow}-${rows}`}
                     className={AnimationClassNames.slideUpIn10}
                     items={flexFixItems()}
                     onRenderCell={onRenderItem}
