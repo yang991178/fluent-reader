@@ -300,7 +300,8 @@ export function importOPML(): AppThunk {
                         let groupName =
                             el.getAttribute("text") || el.getAttribute("title")
                         let gid = dispatch(createSourceGroup(groupName))
-                        for (let child of el.children) {
+                        // Flatten nested folders into the top-level source group.
+                        for (let child of el.querySelectorAll("[xmlUrl]")) {
                             let source = outlineToSource(child)
                             if (source)
                                 sources.push([source[0], gid, source[1]])
