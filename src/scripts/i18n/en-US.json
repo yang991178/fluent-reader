@@ -72,7 +72,10 @@
         "LTR": "Left-to-right",
         "RTL": "Right-to-left",
         "Vertical": "Vertical",
-        "font": "Font"
+        "font": "Font",
+        "findInPage": "Find in page",
+        "findPrevious": "Previous match",
+        "findNext": "Next match"
     },
     "context": {
         "share": "Share",
