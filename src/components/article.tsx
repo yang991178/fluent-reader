@@ -1,7 +1,13 @@
 import * as React from "react"
 import intl from "react-intl-universal"
 import { renderToString } from "react-dom/server"
-import { useCallback, useEffect, useLayoutEffect, useState } from "react"
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react"
 import {
     markRead,
     markUnread,
@@ -34,12 +40,14 @@ import {
     closeContextMenu,
 } from "../scripts/models/app"
 import { useArticleView } from "./utils/hooks/useArticleView"
+import ArticleFind from "./utils/article-find"
 import { makeStyles, mergeClasses, shorthands } from "@griffel/react"
 
 const useStyles = makeStyles({
     root: {
         "height": "100%",
         "minWidth": 0,
+        "position": "relative",
         "userSelect": "none",
         "& i.ms-Icon": { color: "var(--neutralDarker)" },
     },
@@ -122,6 +130,8 @@ function Article({ itemId, side = false }: ArticleProps) {
     const [fontSize, setFontSize] = useState(() =>
         window.settings.getFontSize()
     )
+    const [findOn, setFindOn] = useState(false)
+    const findInput = useRef<HTMLInputElement>(null)
     const {
         articleRef,
         webview,
@@ -138,6 +148,12 @@ function Article({ itemId, side = false }: ArticleProps) {
     } = useArticleView(item, source.openTarget)
 
     const dismiss = () => dispatch(dismissItem())
+    const openFind = useCallback(() => {
+        if (!showWebview) return
+        setFindOn(true)
+        findInput.current?.focus()
+        findInput.current?.select()
+    }, [showWebview])
     const handleNavigationKey = useCallback(
         (key: string) => {
             if (key === "Escape") dispatch(dismissItem())
@@ -154,6 +170,26 @@ function Article({ itemId, side = false }: ArticleProps) {
         dispatch(toggleHidden(item))
     }, [dispatch, item])
 
+    useLayoutEffect(() => {
+        setFindOn(false)
+    }, [itemId, webviewKey])
+
+    useEffect(() => {
+        const handleFindShortcut = (event: KeyboardEvent) => {
+            if (
+                (event.ctrlKey || event.metaKey) &&
+                !event.altKey &&
+                event.key.toLowerCase() === "f"
+            ) {
+                event.preventDefault()
+                openFind()
+            }
+        }
+        document.addEventListener("keydown", handleFindShortcut, true)
+        return () =>
+            document.removeEventListener("keydown", handleFindShortcut, true)
+    }, [openFind])
+
     useEffect(() => {
         return window.utils.addWebviewContextListener((pos, text, url) => {
             if (!pos) dispatch(closeContextMenu())
@@ -165,8 +201,16 @@ function Article({ itemId, side = false }: ArticleProps) {
     // A key arriving immediately after navigation must use the committed item.
     useLayoutEffect(() => {
         return window.utils.addWebviewKeydownListener(input => {
-            if (input.type !== "keyDown" || handleNavigationKey(input.key))
+            if (input.type !== "keyDown") return
+            if (
+                (input.control || input.meta) &&
+                !input.alt &&
+                input.key.toLowerCase() === "f"
+            ) {
+                openFind()
                 return
+            }
+            if (handleNavigationKey(input.key)) return
             switch (input.key) {
                 case "l":
                 case "L":
@@ -204,6 +248,7 @@ function Article({ itemId, side = false }: ArticleProps) {
         toggleFull,
         handleToggleHidden,
         handleNavigationKey,
+        openFind,
     ])
 
     const updateFontSize = (size: number) => {
@@ -286,6 +331,13 @@ function Article({ itemId, side = false }: ArticleProps) {
                 onClick: () => {
                     window.utils.writeClipboard(item.link)
                 },
+            },
+            {
+                key: "findInPage",
+                text: intl.get("article.findInPage"),
+                iconProps: { iconName: "Search" },
+                disabled: !showWebview,
+                onClick: openFind,
             },
             {
                 key: "toggleHidden",
@@ -484,6 +536,13 @@ function Article({ itemId, side = false }: ArticleProps) {
                     />
                 </Stack>
             </Stack>
+            {showWebview && findOn && (
+                <ArticleFind
+                    webview={webview}
+                    inputRef={findInput}
+                    onClose={() => setFindOn(false)}
+                />
+            )}
             {showWebview && (
                 <webview
                     id="article"

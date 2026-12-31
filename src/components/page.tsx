@@ -175,6 +175,7 @@ const Page: React.FC = () => {
                 </div>
             )}
             {articleOverlayOpen && (
+                // Let host controls such as the find bar take focus from the webview.
                 <FocusTrapZone
                     disabled={contextOn}
                     firstFocusableTarget={root => {
@@ -186,6 +187,7 @@ const Page: React.FC = () => {
                     }}
                     ignoreExternalFocusing={true}
                     isClickableOutsideFocusTrap={true}
+                    forceFocusInsideTrap={false}
                     className={mergeClasses(
                         "article-container",
                         pageClasses.articleContainer
